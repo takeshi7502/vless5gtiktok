@@ -345,19 +345,21 @@ const localizedElements = [
       'In v2RayTun, import the configuration from the clipboard and select a node to connect.',
     ],
   },
-  { selector: '#android-root .section-title', en: 'Android <span>Rooted</span>' },
   {
-    selector: '#android-root p',
-    en: '<em>Magic V2Ray is a networking tool for rooted Android devices. It creates a system-wide connection that covers applications on the device.</em>',
+    selector: '#android-root > p:first-of-type',
+    en: 'Magic V2Ray is an Android proxy app powered by Xray-core.',
   },
   {
     selector: '#android-root li',
     en: [
-      'Download the latest <strong>.zip</strong> release from <a href="https://magicv2ray.duckdns.org/" target="_blank" rel="noopener">Magic V2Ray</a>.',
-      'Flash the module through Magisk or KernelSU Manager, then restart the device.',
-      'Open the local Web UI with the <strong>Action</strong> button in Magisk or KernelSU.',
-      'Enter the <strong>Subscription Link</strong>, then choose <strong>Process Connect Link</strong> to load the configuration list.',
+      '<strong>Non-Root</strong> mode uses Android’s built-in VPN service.',
+      '<strong>Root</strong> mode routes traffic at the system level.',
+      'Supports importing subscription links and managing your server list.',
     ],
+  },
+  {
+    selector: '#android-root a',
+    en: ['Download APK', 'Official website'],
   },
   {
     selector: '.footer > div:first-child',
