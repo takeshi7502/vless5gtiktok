@@ -16,6 +16,8 @@ Pair ownership and retry tags are saved in Redis, scoped to the configured panel
 
 The main page supports both sharing modes through `node-metadata.json`. Set `subscription.url` to one public HTTPS subscription URL to use the original static shared-link page; the Telegram panel is hidden and the browser does not call the free-link APIs. Leave `subscription.url` as an empty string to use Telegram verification and personal links. The static mode uses `/api/subscription-source` as a server-side proxy, so its node list can load without requiring CORS on the subscription host.
 
+In Telegram verification mode, set the optional server-only Vercel variable `FREE_PUBLIC_SUBSCRIPTION_URL` to the full HTTPS subscription URL used for the guest node list. The public node-list response contains display names only. After verification the page shows the nodes and quota for the user's own link. Leave `subscription.url` empty in `node-metadata.json` and redeploy after setting the environment variable.
+
 ### Pause New Registrations
 
 Set `TELEGRAM_ADMIN_IDS` in Vercel Production to the numeric Telegram user IDs allowed to control registration (comma-separated, not usernames), then redeploy. No IDs means nobody can use these commands. Send the bot `/dangky off` to pause web verification, `/dangky on` to reopen, or `/dangky` to view the current state. Commands only work in a private chat from an allowlisted account and require an authenticated Telegram webhook.

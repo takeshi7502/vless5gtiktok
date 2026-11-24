@@ -3,13 +3,17 @@
   padding-bottom: 64px;
 }
 .ranking-overview {
-  padding: 28px 0 24px;
-  border-bottom: 1px solid var(--line);
+  margin-top: 24px;
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid #aa9bd07a;
+  border-radius: 16px;
+  background: #343653bf;
 }
 .ranking-overview h1 {
   margin: 6px 0;
-  font-size: 30px;
+  font-size: clamp(30px, 5vw, 48px);
   line-height: 1.25;
+  letter-spacing: -0.045em;
 }
 .ranking-subtitle {
   margin: 10px 0 0;
@@ -38,14 +42,12 @@
 .ranking-totals dd {
   margin: 6px 0 0;
   font: 700 25px/1.3 var(--mono);
-  color: var(--mint);
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
-.ranking-totals > div:nth-child(2) dd {
-  color: var(--gold);
-}
+.ranking-totals > div:nth-child(2) dd,
 .ranking-totals > div:nth-child(3) dd {
-  color: var(--coral);
+  color: var(--text);
 }
 .ranking-list {
   padding-top: 24px;
@@ -80,6 +82,7 @@
   min-width: 0;
   border-collapse: collapse;
   table-layout: fixed;
+  background: #2b3048bf;
 }
 .ranking-table th,
 .ranking-table td {
@@ -89,10 +92,10 @@
   background: transparent;
 }
 .ranking-table tbody tr:nth-child(even) td {
-  background: #ffffff02;
+  background: #ddd1ff12;
 }
 .ranking-table tbody tr:hover td {
-  background: #ffffff04;
+  background: #ddd1ff23;
 }
 .ranking-table th:nth-child(2),
 .ranking-table td:nth-child(2) {
@@ -100,8 +103,9 @@
 }
 .ranking-table th {
   padding: 10px 12px;
-  border-block: 1px solid var(--line);
-  color: var(--muted);
+  border-block: 1px solid #bcb0de80;
+  background: #6d648a61;
+  color: #ede7fa;
   font-size: 12px;
   font-weight: 500;
   text-align: left;
@@ -118,18 +122,16 @@
 .ranking-table td {
   height: 58px;
   padding: 12px;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid #bcb0de38;
+  color: #edf0f8;
   font-size: 14px;
-}
-.ranking-table tbody tr:hover {
-  background: #ffffff04;
 }
 .ranking-position {
   color: var(--muted);
   font-family: var(--mono);
 }
 .ranking-table tr:first-child .ranking-position {
-  color: var(--gold);
+  color: var(--accent);
 }
 .ranking-user {
   font-family: var(--mono);
@@ -156,16 +158,10 @@
 .usage-fill {
   display: block;
   height: 100%;
-  background: var(--mint-deep);
+  background: var(--accent-deep);
 }
 .ranking-table tr:first-child .usage-fill {
-  background: var(--gold);
-}
-.ranking-table tr:nth-child(2) .usage-fill {
-  background: var(--mint);
-}
-.ranking-table tr:nth-child(3) .usage-fill {
-  background: var(--coral);
+  background: var(--accent);
 }
 .ranking-empty {
   display: grid;
@@ -246,8 +242,5 @@
   .usage-track {
     right: 8px;
     width: calc(100% - 16px);
-  }
-  .ranking-page .site-title {
-    font-size: 17px;
   }
 }

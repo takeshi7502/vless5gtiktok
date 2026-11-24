@@ -26,6 +26,7 @@ const nodeQuotaText = document.getElementById('node-quota-text');
 const nodeQuotaProgress = document.getElementById('node-quota-progress');
 const nodeExpiry = document.getElementById('node-expiry');
 const nodePanel = document.querySelector('.node-panel');
+const nodeSummaryStatus = document.querySelector('.node-summary-status');
 const nodeTooltipTriggers = document.querySelectorAll('.node-tooltip[data-tooltip]');
 const nodeTooltipPopover = document.getElementById('node-tooltip-popover');
 const requestTimeoutMs = 10000;
@@ -38,27 +39,33 @@ const descriptionMeta = document.querySelector('meta[name="description"]');
 const defaultDescription = descriptionMeta?.content;
 
 const localizedElements = [
-  { selector: '#page-title', en: 'FREE VLESS SERVER' },
-  { selector: '.header-description', en: '4G/5G data for TikTok' },
-  { selector: '.top-link > span:last-child', en: 'Top usage' },
-  { selector: '.connection-panel .panel-kicker', en: 'SUBSCRIPTION LINK (VLESS-WS)' },
-  { selector: '#connection-title', en: 'Connection gateway' },
+  { selector: '.hero-description', en: 'Free VLESS servers' },
+  {
+    selector:
+      '.hero-guide-link > span:first-child, #guide-preview-title > span:last-child, #guides-title',
+    en: 'Guides',
+  },
+  {
+    selector: '#top-preview-title > span:last-child',
+    en: 'Top usage',
+  },
+  { selector: '#connection-title', en: 'Subscription link' },
+  { selector: '#server-overview-title > span:last-child', en: 'Server status' },
+  { selector: '#server-overview-note', en: 'Node list, data allowance and expiry.' },
+  { selector: '#top-preview-note', en: 'Ranked by data used in the current period.' },
+  { selector: '#open-node-details > span:first-child', en: 'View nodes' },
+  { selector: '#open-ranking > span:first-child', en: 'View rankings' },
+  { selector: '#open-server-setup', en: 'Server setup' },
   { selector: '.node-panel', attribute: 'aria-label', en: 'Available node list' },
   { selector: '.node-panel .section-title', en: 'Available nodes' },
-  { selector: '#import-title', en: 'Import subscription' },
   {
     selector: '.client-picker',
     attribute: 'aria-label',
     en: 'Clients that support subscription import',
   },
-  {
-    selector: '.connection-panel .import-panel > .import-panel-heading .panel-kicker',
-    en: 'PLATFORM',
-  },
   { selector: '.client-platform-tabs', attribute: 'aria-label', en: 'Choose an app platform' },
   { selector: '.client-platform-tab', en: ['Android', 'iOS', 'Windows', 'MacOS'] },
   { selector: '.client-platform-title', en: ['Android', 'iOS', 'Windows', 'MacOS'] },
-  { selector: '.guide-section', attribute: 'aria-label', en: 'Guides' },
   {
     selector: '#server-setup > details > summary .section-title',
     en: 'Self-host a private server <span>VLESS-WS</span>',
@@ -365,12 +372,8 @@ const localizedElements = [
     selector: '.footer > div:first-child',
     en: 'VLESS 5G TikTok <span aria-hidden="true">&bull;</span> Free Gateway <span aria-hidden="true">&bull;</span> Updated by <a href="https://takeshi.dev/" target="_blank" rel="noopener">Takeshi.dev</a>',
   },
-  {
-    selector: '.telegram-float',
-    attribute: 'aria-label',
-    en: 'Join the VLESS 4G TikTok Telegram group',
-  },
-  { selector: '.telegram-float-label', en: 'Telegram group' },
+  { selector: '.header-navigation', attribute: 'aria-label', en: 'Community groups' },
+  { selector: '.community-link', attribute: 'aria-label', en: ['Telegram group', 'Zalo group'] },
 ];
 
 const localizedText = {
@@ -411,6 +414,7 @@ let currentLanguage = 'vi';
 let currentServerStatus = 'checking';
 let currentNodeState = 'locked';
 let currentNodeNames = [];
+let defaultNodes = { state: 'loading', names: [] };
 let currentSubscriptionInfo = null;
 let currentNodeMetadata = new Map();
 let subscriptionUrl = '';
@@ -817,21 +821,18 @@ function updateNodePresentation() {
   if (!serverNodes) return;
 
   updateNodeSubscriptionInfo();
+  const { state, names } = subscriptionUrl
+    ? { state: currentNodeState, names: currentNodeNames }
+    : defaultNodes;
+  const emptyMessage = translate(
+    state === 'loading' ? 'nodesLoading' : state === 'locked' ? 'nodesLocked' : 'nodeLoadError',
+  );
 
-  if (currentNodeState === 'loading') {
-    serverNodes.textContent = translate('nodesLoading');
-    serverNodes.removeAttribute('title');
-    serverNodes.removeAttribute('aria-label');
-  } else if (currentNodeState === 'locked') {
-    serverNodes.textContent = translate('nodesLocked');
-    serverNodes.removeAttribute('title');
-    serverNodes.removeAttribute('aria-label');
-  } else if (currentNodeState === 'error') {
-    serverNodes.textContent = translate('nodeLoadError');
+  if (state !== 'ready') {
+    serverNodes.textContent = emptyMessage;
     serverNodes.removeAttribute('title');
     serverNodes.removeAttribute('aria-label');
   } else {
-    const names = currentNodeNames;
     serverNodes.textContent = translate('nodeCount', names.length);
     serverNodes.title = names.join(' • ');
     serverNodes.setAttribute('aria-label', translate('nodeSummary', names.length, names));
@@ -839,25 +840,19 @@ function updateNodePresentation() {
 
   if (!serverNodeList) return;
 
-  if (currentNodeState !== 'ready') {
+  if (state !== 'ready') {
     const row = document.createElement('tr');
     const cell = document.createElement('td');
     cell.className = 'node-empty';
     cell.colSpan = 5;
-    cell.textContent = translate(
-      currentNodeState === 'loading'
-        ? 'nodesLoading'
-        : currentNodeState === 'locked'
-          ? 'nodesLocked'
-          : 'nodeLoadError',
-    );
+    cell.textContent = emptyMessage;
     row.append(cell);
     serverNodeList.replaceChildren(row);
     nodeTable?.removeAttribute('aria-label');
     return;
   }
 
-  const nodeItems = currentNodeNames.map((name, index) => {
+  const nodeItems = names.map((name, index) => {
     const row = document.createElement('tr');
     const metadata = currentNodeMetadata.get(index + 1) ?? null;
 
@@ -900,7 +895,7 @@ function updateNodePresentation() {
   });
 
   serverNodeList.replaceChildren(...nodeItems);
-  nodeTable?.setAttribute('aria-label', translate('nodeList', currentNodeNames.length));
+  nodeTable?.setAttribute('aria-label', translate('nodeList', names.length));
 }
 
 function readCapability(value) {
@@ -962,6 +957,9 @@ function normalizeSubscriptionUrl(value) {
 
 function configureSubscriptionUrl(value) {
   subscriptionUrl = normalizeSubscriptionUrl(value);
+  const statusBadge = statusDot?.closest('.status');
+  if (statusBadge) statusBadge.hidden = !subscriptionUrl;
+  if (nodeSummaryStatus) nodeSummaryStatus.hidden = !subscriptionUrl;
 
   if (subscriptionUrlElement) {
     subscriptionUrlElement.textContent = subscriptionUrl || '--';
@@ -1118,7 +1116,7 @@ async function prepareVerification(message, { background = false } = {}) {
     }
     setVerificationPresentation(
       'ready',
-      message || 'Liên kết bot Telegram để xác minh tài khoản và nhận link subscription miễn phí.',
+      message || 'Xác minh qua Telegram để nhận link riêng của bạn.',
     );
   } catch {
     if (readStoredWebClaim()) return;
@@ -1235,6 +1233,7 @@ async function refreshWebClaim() {
       return;
     }
     const result = await response.json().catch(() => ({}));
+    if (readStoredWebClaim()?.token !== claim.token) return;
     if (!response.ok || typeof result.state !== 'string') throw new Error('Claim unavailable');
 
     if (result.state === 'ready' && typeof result.url === 'string') {
@@ -1277,6 +1276,7 @@ async function refreshWebClaim() {
         : undefined,
     );
   } catch {
+    if (readStoredWebClaim()?.token !== claim.token) return;
     setVerificationPresentation(
       'pending',
       'Đang chờ xác minh. Quay lại sau khi bot báo xác minh thành công.',
@@ -1314,7 +1314,8 @@ function decodeSubscription(text) {
   }
 
   try {
-    return atob(content.replace(/-/g, '+').replace(/_/g, '/'));
+    const decoded = atob(content.replace(/-/g, '+').replace(/_/g, '/'));
+    return new TextDecoder().decode(Uint8Array.from(decoded, (char) => char.charCodeAt(0)));
   } catch (error) {
     return content;
   }
@@ -1332,8 +1333,26 @@ function getNodeName(link, index) {
   }
 }
 
+async function loadDefaultNodes() {
+  try {
+    const response = await fetch('/api/free/public?view=nodes', {
+      signal: AbortSignal.timeout(requestTimeoutMs),
+    });
+    if (!response.ok) throw new Error('Default nodes unavailable');
+    const { nodes } = await response.json();
+    if (!Array.isArray(nodes)) throw new Error('Invalid default nodes');
+    const names = nodes.filter((name) => typeof name === 'string' && name.trim());
+    defaultNodes = { state: names.length ? 'ready' : 'locked', names };
+  } catch {
+    defaultNodes = { state: 'error', names: [] };
+  }
+  if (!subscriptionUrl) updateNodePresentation();
+}
+
 async function loadSubscriptionNodes() {
-  if (!subscriptionUrl || (!isStaticSubscriptionMode && !validClaimToken(activeClaimToken))) return;
+  const url = subscriptionUrl;
+  const token = activeClaimToken;
+  if (!url || (!isStaticSubscriptionMode && !validClaimToken(token))) return;
 
   try {
     const response = await fetch(
@@ -1341,7 +1360,7 @@ async function loadSubscriptionNodes() {
       {
         cache: 'no-store',
         credentials: isStaticSubscriptionMode ? 'omit' : 'same-origin',
-        headers: isStaticSubscriptionMode ? undefined : { 'x-free-web-claim': activeClaimToken },
+        headers: isStaticSubscriptionMode ? undefined : { 'x-free-web-claim': token },
       },
     );
 
@@ -1355,9 +1374,11 @@ async function loadSubscriptionNodes() {
 
     if (!links.length) throw new Error('Subscription has no supported nodes');
 
-    renderNodes(links.map(getNodeName), subscriptionInfo);
+    if (subscriptionUrl === url && activeClaimToken === token) {
+      renderNodes(links.map(getNodeName), subscriptionInfo);
+    }
   } catch (error) {
-    renderNodeLoadError();
+    if (subscriptionUrl === url && activeClaimToken === token) renderNodeLoadError();
   }
 }
 
@@ -1444,6 +1465,15 @@ verifyTelegramButton?.addEventListener('click', () => {
   void requestTelegramVerification();
 });
 
+for (const id of ['open-node-details', 'open-server-setup']) {
+  const link = document.getElementById(id);
+  link?.addEventListener('click', () => {
+    const target = document.getElementById(link.hash.slice(1));
+    const details = target?.querySelector('details');
+    if (details) details.open = true;
+  });
+}
+
 commandCopyButtons.forEach((button) => {
   button.addEventListener('click', () => copySetupCommand(button));
 });
@@ -1463,6 +1493,7 @@ loadNodeMetadata().then(() => {
     activateStaticSubscription();
     return;
   }
+  void loadDefaultNodes();
   return refreshWebClaim();
 });
 window.setInterval(pingSubscriptionUrl, 60000);

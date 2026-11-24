@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#121416" />
+    <meta name="theme-color" content="#0c1020" />
     <title>VLESS 5G TikTok | Gateway</title>
     <meta name="description" content="Máy chủ thử nghiệm VLESS cho 4G/5G nền TikTok miễn phí." />
     <link
@@ -15,7 +15,7 @@
       rel="apple-touch-icon"
       href="https://sf-static.upanhlaylink.com/img/image_20260706d251203081bd2fb50d8bad298b7cb2cf.jpg"
     />
-    <link rel="stylesheet" href="/assets/css/site.css?v=20261020-1" />
+    <link rel="stylesheet" href="/assets/css/site.css?v=signal-6" />
     <script>
       window.va =
         window.va ||
@@ -25,106 +25,73 @@
     </script>
     <script defer src="/_vercel/insights/script.js"></script>
   </head>
-  <body id="page-top">
-    <a class="skip-link" href="#connection-title">Đến phần kết nối</a>
-    <main class="container">
-      <header class="site-header" aria-labelledby="page-title">
-        <div class="site-header-brand">
-          <p class="eyebrow"><span class="pixel-spark" aria-hidden="true"></span> VLESS Gateway</p>
-          <h1 id="page-title" class="site-title">VLESS SERVER MIỄN PHÍ</h1>
-        </div>
-        <div class="header-navigation">
-          <p class="header-description">Data 4G/5G nền TikTok</p>
-          <a class="top-link" href="/top"
-            ><span class="ui-icon icon-server" aria-hidden="true"></span><span>Top sử dụng</span></a
+  <body id="page-top" class="signal-page">
+    <picture class="signal-wallpaper" aria-hidden="true">
+      <source media="(max-width: 600px)" srcset="/assets/backgrounds/furi-mobile.webp" />
+      <source media="(max-width: 1024px)" srcset="/assets/backgrounds/furi-tablet.webp" />
+      <img src="/assets/backgrounds/furi-desktop.webp" alt="" fetchpriority="high" />
+    </picture>
+    <a class="skip-link" href="#connection">Đến phần kết nối</a>
+    <header class="signal-header">
+      <div class="container site-header">
+        <a class="site-brand" href="/">
+          <img class="site-avatar" src="/assets/waku.jpg" width="34" height="34" alt="" />
+          <span>VLESS Gateway</span>
+        </a>
+        <nav class="header-navigation" aria-label="Nhóm cộng đồng">
+          <a
+            class="community-link community-link--telegram"
+            href="https://t.me/vless4gtiktok"
+            target="_blank"
+            rel="noopener"
+            aria-label="Nhóm Telegram"
           >
+            <svg class="community-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <path
+                d="M21.7 3.5a1.2 1.2 0 0 0-1.2-.19L2.7 10.18c-1.02.4-1 1.12-.18 1.38l4.57 1.43 1.76 5.4c.2.6.11.84.76.84.52 0 .75-.24 1.04-.51l2.2-2.16 4.57 3.38c.84.47 1.44.23 1.65-.78L22.09 5c.24-1.03-.09-1.29-.39-1.5ZM9.05 15.24l-.18 2.91-1.34-4.71 10.9-6.88c.52-.3.99-.14.6.2l-9.98 8.48Z"
+              />
+            </svg>
+            Telegram
+          </a>
+          <a
+            class="community-link community-link--zalo"
+            href="https://zalo.me/g/wpvi1k4qdaqtmppywb5t"
+            target="_blank"
+            rel="noopener"
+            aria-label="Nhóm Zalo"
+            >Zalo</a
+          >
+        </nav>
+      </div>
+    </header>
+    <main class="container">
+      <section class="signal-hero" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <h1 id="page-title">VLESS 5G <span>TikTok</span></h1>
+          <p class="hero-description">Máy chủ VLESS miễn phí</p>
         </div>
-      </header>
 
-      <section class="connection-panel pixel-panel" aria-labelledby="connection-title">
-        <div class="panel-heading">
-          <div>
-            <p class="panel-kicker">Link đăng ký (VLESS-WS)</p>
-            <h2 id="connection-title" tabindex="-1">Cổng kết nối</h2>
-          </div>
-          <div class="status" aria-live="polite">
-            <span id="server-status-dot" class="dot checking pulse-dot" aria-hidden="true"></span>
-            <span id="server-status-text">Đang kiểm tra hạ tầng...</span>
-          </div>
-        </div>
-
-        <section class="node-panel collapsible-panel" aria-label="Danh sách node hiện có">
-          <details>
-            <summary>
-              <span class="section-title">Node hiện có</span>
-              <span class="node-summary-status" aria-live="polite">
-                <span class="node-quota">
-                  <span id="node-quota-text" class="node-quota-text">Data: đang tải...</span>
-                  <span class="node-quota-meter" aria-hidden="true"
-                    ><span id="node-quota-progress"></span
-                  ></span>
-                </span>
-                <span id="node-expiry" class="node-expiry">Hạn: đang tải...</span>
-              </span>
-              <span class="summary-hint"
-                ><span id="server-nodes" class="node-list">Đang tải...</span></span
-              >
-            </summary>
-            <div class="collapsible-content node-details-content">
-              <div class="node-table-container" tabindex="0" aria-label="Chi tiết node">
-                <table class="node-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">STT</th>
-                      <th scope="col">Tên server</th>
-                      <th scope="col">
-                        <span class="node-header-label"
-                          >WARP
-                          <span
-                            class="node-tooltip"
-                            tabindex="0"
-                            aria-describedby="node-tooltip-popover"
-                            data-tooltip="Chuyển đường ra Internet của node qua Cloudflare WARP, thay IP thoát trực tiếp của VPS."
-                            ><span class="node-tooltip-mark" aria-hidden="true">i</span></span
-                          ></span
-                        >
-                      </th>
-                      <th scope="col">
-                        <span class="node-header-label"
-                          >Adblock
-                          <span
-                            class="node-tooltip"
-                            tabindex="0"
-                            aria-describedby="node-tooltip-popover"
-                            data-tooltip="Lọc các domain quảng cáo và theo dõi trước khi lưu lượng được gửi ra Internet."
-                            ><span class="node-tooltip-mark" aria-hidden="true">i</span></span
-                          ></span
-                        >
-                      </th>
-                      <th scope="col">Ghi chú</th>
-                    </tr>
-                  </thead>
-                  <tbody id="server-node-list" aria-live="polite"></tbody>
-                </table>
-              </div>
-            </div>
-          </details>
-        </section>
-
-        <section class="import-panel" aria-labelledby="import-title">
-          <div class="import-panel-heading">
-            <div>
-              <h3 id="import-title">Nhập đăng ký</h3>
-            </div>
-          </div>
+        <section
+          id="connection"
+          class="import-panel"
+          aria-labelledby="connection-title"
+          tabindex="-1"
+        >
+          <h2 id="connection-title" tabindex="-1">Link đăng ký</h2>
           <div id="subscription-verification" class="subscription-verification">
+            <div class="hero-actions">
+              <button id="verify-telegram" class="verify-telegram-button" type="button" disabled>
+                <span class="ui-icon icon-link" aria-hidden="true"></span>
+                <span id="verify-telegram-label">Xác minh Telegram</span>
+              </button>
+              <a class="hero-guide-link" href="#guides">
+                <span>Hướng dẫn</span>
+                <span class="ui-icon icon-arrow-up-right" aria-hidden="true"></span>
+              </a>
+            </div>
             <p id="subscription-verification-message" role="status" aria-live="polite">
-              Liên kết bot Telegram để xác minh tài khoản và nhận link subscription miễn phí.
+              Xác minh qua Telegram để nhận link riêng của bạn.
             </p>
-            <button id="verify-telegram" class="verify-telegram-button" type="button" disabled>
-              <span class="ui-icon icon-link" aria-hidden="true"></span>
-              <span id="verify-telegram-label">Xác minh Telegram</span>
-            </button>
           </div>
           <div id="subscription-access" hidden>
             <div class="subscription-row">
@@ -400,7 +367,112 @@
         </section>
       </section>
 
-      <section class="guide-section" aria-label="Nội dung hướng dẫn">
+      <div class="signal-overview">
+        <section class="signal-card signal-card--servers" aria-labelledby="server-overview-title">
+          <h2 id="server-overview-title">
+            <span class="ui-icon icon-server" aria-hidden="true"></span>
+            <span>Trạng thái máy chủ</span>
+          </h2>
+          <p id="server-overview-note">Danh sách node, dung lượng và hạn dùng.</p>
+          <div class="status" aria-live="polite" hidden>
+            <span id="server-status-dot" class="dot checking pulse-dot" aria-hidden="true"></span>
+            <span id="server-status-text">Đang kiểm tra hạ tầng...</span>
+          </div>
+          <a class="signal-card-link" href="#node-details" id="open-node-details">
+            <span>Xem danh sách node</span>
+            <span class="ui-icon icon-arrow-up-right" aria-hidden="true"></span>
+          </a>
+        </section>
+
+        <section class="signal-card signal-card--ranking" aria-labelledby="top-preview-title">
+          <h2 id="top-preview-title">
+            <span class="chart-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>Top sử dụng</span>
+          </h2>
+          <p id="top-preview-note">Xếp hạng theo dung lượng đã dùng trong tháng.</p>
+          <a class="signal-card-link" href="/top" id="open-ranking">
+            <span>Xem bảng xếp hạng</span>
+            <span class="ui-icon icon-arrow-up-right" aria-hidden="true"></span>
+          </a>
+        </section>
+
+        <section class="signal-card signal-card--guides" aria-labelledby="guide-preview-title">
+          <h2 id="guide-preview-title">
+            <span class="ui-icon icon-terminal" aria-hidden="true"></span>
+            <span>Hướng dẫn</span>
+          </h2>
+          <div class="signal-guide-links">
+            <a class="signal-card-link" href="#android-root">Magic V2Ray</a>
+            <a class="signal-card-link" href="#server-setup" id="open-server-setup"
+              >Thiết lập máy chủ</a
+            >
+          </div>
+        </section>
+      </div>
+
+      <section
+        id="node-details"
+        class="node-panel collapsible-panel"
+        aria-label="Danh sách node hiện có"
+      >
+        <details>
+          <summary>
+            <span class="section-title">Node hiện có</span>
+            <span class="node-summary-status" aria-live="polite" hidden>
+              <span class="node-quota">
+                <span id="node-quota-text" class="node-quota-text">Data: đang tải...</span>
+                <span class="node-quota-meter" aria-hidden="true"
+                  ><span id="node-quota-progress"></span
+                ></span>
+              </span>
+              <span id="node-expiry" class="node-expiry">Hạn: đang tải...</span>
+            </span>
+            <span class="summary-hint"
+              ><span id="server-nodes" class="node-list">Đang tải...</span></span
+            >
+          </summary>
+          <div class="collapsible-content node-details-content">
+            <div class="node-table-container" tabindex="0" aria-label="Chi tiết node">
+              <table class="node-table">
+                <thead>
+                  <tr>
+                    <th scope="col">STT</th>
+                    <th scope="col">Tên server</th>
+                    <th scope="col">
+                      <span class="node-header-label"
+                        >WARP
+                        <span
+                          class="node-tooltip"
+                          tabindex="0"
+                          aria-describedby="node-tooltip-popover"
+                          data-tooltip="Chuyển đường ra Internet của node qua Cloudflare WARP, thay IP thoát trực tiếp của VPS."
+                          ><span class="node-tooltip-mark" aria-hidden="true">i</span></span
+                        ></span
+                      >
+                    </th>
+                    <th scope="col">
+                      <span class="node-header-label"
+                        >Adblock
+                        <span
+                          class="node-tooltip"
+                          tabindex="0"
+                          aria-describedby="node-tooltip-popover"
+                          data-tooltip="Lọc các domain quảng cáo và theo dõi trước khi lưu lượng được gửi ra Internet."
+                          ><span class="node-tooltip-mark" aria-hidden="true">i</span></span
+                        ></span
+                      >
+                    </th>
+                    <th scope="col">Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody id="server-node-list" aria-live="polite"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+      <section id="guides" class="guide-section" aria-labelledby="guides-title">
+        <h2 id="guides-title" class="guide-heading">Hướng dẫn</h2>
         <article
           id="operating-principle"
           class="guide-panel pixel-panel guide-panel-wide"
@@ -497,7 +569,7 @@
           class="guide-panel pixel-panel guide-panel-wide collapsible-panel"
           data-guide-order="3"
         >
-          <details open>
+          <details>
             <summary>
               <span class="section-title">So sánh kinh tế</span>
               <span class="summary-hint" aria-hidden="true"></span>
@@ -1126,21 +1198,8 @@
       </footer>
     </main>
 
-    <a
-      class="telegram-float"
-      href="https://t.me/vless4gtiktok"
-      target="_blank"
-      rel="noopener"
-      aria-label="Tham gia nhóm Telegram VLESS 4G TikTok"
-    >
-      <span class="telegram-float-label">Nhóm Telegram</span>
-      <span class="telegram-float-icon" aria-hidden="true">
-        <img src="https://cdn.simpleicons.org/telegram/FFFFFF" alt="" />
-      </span>
-    </a>
-
     <div id="node-tooltip-popover" class="node-tooltip-popover" role="tooltip" hidden></div>
 
-    <script src="/pages/home/script.js?v=20261124-3"></script>
+    <script src="/pages/home/script.js?v=signal-5"></script>
   </body>
 </html>
