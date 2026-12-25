@@ -126,16 +126,19 @@ module.exports = async (request, response) => {
     if (update.updateId) {
       updateClaimId = randomUUID();
       const claimed = await store.claimWebhookUpdate(update.updateId, updateClaimId);
-      if (!claimed) return sendJson(response, 200, { ok: true });
+      if (!claimed) {
+        const done =
+          (await store.command(['GET', store.key('webhook:' + update.updateId)])) === 'done';
+        return sendJson(response, done ? 200 : 503, { ok: done });
+      }
     }
 
     if (update.type !== 'claim') {
-      const replied =
-        update.type === 'registration'
-          ? await registrationReply(update)
-          : await ordinaryReply(update);
+      update.type === 'registration'
+        ? await registrationReply(update)
+        : await ordinaryReply(update);
       if (updateClaimId) await store.completeWebhookUpdate(update.updateId, updateClaimId);
-      if (replied) await flushNewUserNotifications();
+
       return sendJson(response, 200, { ok: true });
     }
 
@@ -148,10 +151,19 @@ module.exports = async (request, response) => {
       if (updateClaimId) await store.completeWebhookUpdate(update.updateId, updateClaimId);
       return sendJson(response, 200, { ok: true });
     }
-    if (!(await store.consumeWebClaim(update.claimToken))) {
-      const replied = await ordinaryReply(update);
+    if (require('../../lib/free-service').siteMode() !== 'telegram')
+      throw Object.assign(new Error('Paused'), { code: 'REGISTRATION_PAUSED' });
+    const consumed = await store.consumeWebClaim(update.claimToken, update.updateId);
+    if (consumed === 'ready') {
+      if (!(await sendTelegramMessage(update.chatId, verifiedMessage())).sent)
+        throw new Error('Telegram delivery failed');
+      await store.completeWebhookUpdate(update.updateId, updateClaimId);
+      return sendJson(response, 200, { ok: true });
+    }
+    if (!consumed) {
+      await ordinaryReply(update);
       if (updateClaimId) await store.completeWebhookUpdate(update.updateId, updateClaimId);
-      if (replied) await flushNewUserNotifications();
+
       return sendJson(response, 200, { ok: true });
     }
 
@@ -176,32 +188,45 @@ module.exports = async (request, response) => {
       update.telegramUsername,
       update.telegramDisplayName,
     );
-    await store.finishWebClaim(webClaimToken, {
+    const finished = await store.finishWebClaim(webClaimToken, {
       state: 'ready',
       email: result.email,
       url: result.url,
     });
+    if (!finished) throw new Error('Verification expired');
+    webClaimToken = null;
     const sent = await sendTelegramMessage(update.chatId, verifiedMessage());
     if (!sent.sent) throw new Error('Telegram delivery failed');
     if (updateClaimId) await store.completeWebhookUpdate(update.updateId, updateClaimId);
-    await flushNewUserNotifications();
+    if (result.created) await flushNewUserNotifications();
     return sendJson(response, 200, { ok: true });
   } catch (error) {
     console.error('[free-web] bot request failed', error.code || error.name || 'Error');
-    if (webClaimToken) {
-      const state = error.code === 'CLIENT_DISABLED' ? 'disabled' : 'failed';
-      await store.finishWebClaim(webClaimToken, { state }).catch(() => {});
-    }
-    if (error.message === 'Client creation is already in progress') {
-      if (updateClaimId)
+    const transient =
+      error.message === 'Client creation is already in progress' ||
+      error.message === 'Telegram delivery failed' ||
+      ['TIMEOUT', 'NETWORK_ERROR', 'TimeoutError'].includes(error.code || error.name) ||
+      error.status >= 500 ||
+      error.status === 429;
+    if (transient && updateClaimId) {
+      const retry = await store
+        .fixedWindowRateLimit('webhook-retry', update.updateId, { limit: 2, windowSeconds: 600 })
+        .catch(() => null);
+      if (retry?.allowed) {
         await store.releaseWebhookUpdate(update.updateId, updateClaimId).catch(() => {});
-      return sendJson(response, 503, { error: 'Retry later' });
+        return sendJson(response, 503, { error: 'Retry later' }, { 'retry-after': '5' });
+      }
+      if (error.message === 'Telegram delivery failed') {
+        await store.completeWebhookUpdate(update.updateId, updateClaimId).catch(() => {});
+        return sendJson(response, 200, { ok: false });
+      }
     }
-    if (error.message === 'Telegram delivery failed') {
-      if (updateClaimId)
-        await store.releaseWebhookUpdate(update.updateId, updateClaimId).catch(() => {});
-      return sendJson(response, 503, { error: 'Retry later' });
-    }
+    if (webClaimToken)
+      await store
+        .finishWebClaim(webClaimToken, {
+          state: error.code === 'CLIENT_DISABLED' ? 'disabled' : 'failed',
+        })
+        .catch(() => {});
     const message =
       error.code === 'REGISTRATION_PAUSED'
         ? pausedMessage()

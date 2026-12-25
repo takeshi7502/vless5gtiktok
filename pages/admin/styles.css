@@ -640,3 +640,38 @@ button:disabled {
     grid-column: auto;
   }
 }
+
+#operations summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#operations h3,
+#operations button {
+  margin-block: 1rem;
+}
+#metadata-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto auto minmax(120px, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding-block: 8px;
+}
+#metadata-list label {
+  overflow-wrap: anywhere;
+}
+#metadata-list input[type='checkbox'],
+#skip-label input {
+  width: auto;
+}
+#audit-list {
+  font-size: 0.9rem;
+  line-height: 1.9;
+}
+@media (max-width: 680px) {
+  #metadata-list > div {
+    grid-template-columns: 1fr auto auto;
+  }
+  #metadata-list input:not([type='checkbox']) {
+    grid-column: 1/-1;
+  }
+}

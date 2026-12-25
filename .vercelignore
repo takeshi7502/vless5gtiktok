@@ -5,3 +5,13 @@ README.md
 gateway/
 .prettierignore
 .prettierrc.json
+vps*.txt
+api.txt
+*.pem
+*.key
+*.p12
+*.db
+*.rdb
+*.backup.json
+secrets/
+.env*

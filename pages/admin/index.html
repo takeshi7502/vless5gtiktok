@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#121416" />
     <title>ADMIN | VLESS 5G TikTok</title>
-    <link rel="stylesheet" href="/pages/admin/styles.css?v=20261022-1" />
-    <script defer src="/pages/admin/script.js?v=20261022-2"></script>
+    <link rel="stylesheet" href="/pages/admin/styles.css?v=20261225-1" />
+    <script defer src="/pages/admin/script.js?v=20261225-1"></script>
   </head>
   <body>
     <main class="page">
@@ -27,6 +27,9 @@
             Webhook bot
           </button>
           <a href="/">Trang chủ</a>
+          <button id="logout-all" class="text-button" type="button" hidden>
+            Đăng xuất mọi thiết bị
+          </button>
           <button id="logout" class="text-button" type="button" hidden>Đăng xuất</button>
         </div>
       </header>
@@ -53,6 +56,16 @@
             type="password"
             autocomplete="current-password"
             required
+          />
+          <input
+            id="otp"
+            type="text"
+            autocomplete="one-time-code"
+            placeholder="Mã Telegram 6 số"
+            aria-label="Mã Telegram"
+            inputmode="numeric"
+            maxlength="6"
+            hidden
           />
           <button id="login-button" class="primary-button" type="submit">Đăng nhập</button>
         </form>
@@ -253,6 +266,12 @@
               role="status"
               aria-live="polite"
             ></p>
+            <button type="button" class="secondary-button" id="pause-sync" hidden>
+              Tạm dừng sau đợt này
+            </button>
+            <button type="button" class="secondary-button" id="retry-sync" hidden>
+              Thử lại client lỗi
+            </button>
             <p id="sync-status" class="message" role="status" aria-live="polite"></p>
             <div id="sync-progress" class="sync-progress" hidden>
               <progress id="sync-progress-bar" max="1" value="0">0%</progress>
@@ -292,6 +311,9 @@
             aria-live="polite"
           ></p>
           <div id="client-details" hidden>
+            <label id="skip-label" hidden
+              ><input type="checkbox" id="skip-sync" /> Giữ cấu hình riêng, bỏ qua đồng bộ</label
+            >
             <dl id="client-summary" class="client-summary"></dl>
             <details class="client-raw-details">
               <summary>Chi tiết client và Redis</summary>
@@ -328,6 +350,10 @@
               <img src="/assets/icons/rotate-cw.svg" alt="" />Làm mới
             </button>
           </div>
+          <p class="message">
+            Cổng gợi ý chỉ đối chiếu với cấu hình panel và danh sách cổng dành riêng. Kiểm tra dịch
+            vụ khác và tường lửa trên VPS trước khi tạo.
+          </p>
           <div class="pair-headings" aria-hidden="true">
             <span>XHTTP / Inbound hiện có</span><span>WebSocket</span>
           </div>
@@ -339,6 +365,23 @@
             aria-live="polite"
           ></p>
         </section>
+        <details class="section" id="operations">
+          <summary>Vận hành và nhật ký</summary>
+          <p class="message" role="status" id="operations-message"></p>
+          <button class="secondary-button" type="button" id="download-backup" hidden>
+            Tải bản sao lưu mã hoá
+          </button>
+          <h3>Thông tin node công khai</h3>
+          <p class="message">
+            Chọn node cần gắn thông tin theo tên. Ghi chú sẽ hiển thị công khai.
+          </p>
+          <form id="metadata-form" hidden>
+            <div id="metadata-list"></div>
+            <button type="submit" class="secondary-button">Lưu thông tin node</button>
+          </form>
+          <h3>Hoạt động gần đây</h3>
+          <ol id="audit-list"></ol>
+        </details>
       </div>
     </main>
   </body>

@@ -50,6 +50,14 @@ let dirty = false;
 let panelAvailable = true;
 let storageAvailable = true;
 let syncing = false;
+let job = null,
+  pauseRequested = false,
+  panelInbounds = [];
+const pauseSync = document.getElementById('pause-sync');
+const retrySync = document.getElementById('retry-sync');
+const logoutAll = document.getElementById('logout-all');
+const otp = document.getElementById('otp');
+const skipSync = document.getElementById('skip-sync');
 let refreshingClients = false;
 let legacyExpiryDays = false;
 let pairBusy = false;
@@ -73,7 +81,7 @@ function showLogin() {
   pageStatus.hidden = true;
   loginSection.hidden = false;
   dashboard.hidden = true;
-  logoutButton.hidden = true;
+  logoutAll.hidden = logoutButton.hidden = true;
   webhookButton.hidden = true;
   clientManagerLink.hidden = true;
   clearClientInspection();
@@ -87,7 +95,7 @@ function showDashboard() {
   pageStatus.hidden = true;
   loginSection.hidden = true;
   dashboard.hidden = false;
-  logoutButton.hidden = false;
+  logoutAll.hidden = logoutButton.hidden = false;
   webhookButton.hidden = false;
   clientManagerLink.hidden = false;
   passwordInput.value = '';
@@ -96,7 +104,7 @@ function showDashboard() {
 function showUnavailable() {
   loginSection.hidden = true;
   dashboard.hidden = true;
-  logoutButton.hidden = true;
+  logoutAll.hidden = logoutButton.hidden = true;
   webhookButton.hidden = true;
   pageStatus.hidden = false;
   pageStatus.textContent =
@@ -110,6 +118,7 @@ function updateSyncAvailability() {
 async function request(method = 'GET', body) {
   const response = await fetch(endpoint, {
     method,
+    signal: AbortSignal.timeout(65000),
     credentials: 'same-origin',
     cache: 'no-store',
     headers: body ? { 'content-type': 'application/json' } : undefined,
@@ -330,8 +339,14 @@ async function mutateInboundPair(action, sourceId, port) {
     action === 'createWsPair' ? 'Đang tạo inbound WS...' : 'Đang xoá inbound WS...',
   );
   let completed = false;
+  let warning = '';
   try {
-    await request('POST', { action, sourceId, ...(port === undefined ? {} : { port }) });
+    const result = await request('POST', {
+      action,
+      sourceId,
+      ...(port === undefined ? {} : { port }),
+    });
+    warning = result.warning;
     completed = true;
   } catch (error) {
     if (error.status === 401) showLogin();
@@ -356,12 +371,13 @@ async function mutateInboundPair(action, sourceId, port) {
     const selected = [...inboundList.querySelectorAll('input:checked')].map((input) =>
       Number(input.value),
     );
+    panelInbounds = data.inbounds;
     renderInbounds(data.inbounds, selected);
     updateIssuedCount(data.issuedCount);
     setMessage(
       inboundPairStatus,
-      action === 'createWsPair' ? 'Đã tạo inbound WS.' : 'Đã xoá inbound WS.',
-      'success',
+      warning || (action === 'createWsPair' ? 'Đã tạo inbound WS.' : 'Đã xoá inbound WS.'),
+      warning ? 'error' : 'success',
     );
   } catch {
     setMessage(
@@ -409,6 +425,8 @@ function renderClientInspection(data) {
   };
   const clients = data.clients || [];
   const latest = clients.at(-1);
+  document.getElementById('skip-label').hidden = !latest || !data.canDelete;
+  skipSync.checked = data.skip === true;
   const bytes = clientTrafficBytes(latest);
   const inboundIds = latest?.inboundIds ?? latest?.client.inboundIds;
   const fields = [
@@ -433,7 +451,7 @@ function renderClientInspection(data) {
     ['Group', latest?.client.group || '—'],
     ['Bật / Tắt', latest ? (latest.client.enable === false ? 'Tắt' : 'Bật') : '—'],
     ['Inbound', inboundIds?.join(', ') || '—'],
-    ['Bản ghi Redis liên quan', String(data.redisKeys.length)],
+    ['Bản ghi Redis liên quan', String(data.redisCount)],
   ];
   for (const [label, value] of fields) {
     const group = document.createElement('div');
@@ -445,7 +463,7 @@ function renderClientInspection(data) {
     clientSummary.append(group);
   }
   clientRawData.textContent = JSON.stringify(
-    { clients, owners: data.owners, redisKeys: data.redisKeys },
+    { clients, owners: data.owners, redisCount: data.redisCount },
     null,
     2,
   );
@@ -536,9 +554,11 @@ function updateIssuedCount(value) {
   issuedCount.textContent = Number.isSafeInteger(value) && value >= 0 ? String(value) : '--';
 }
 
+let lastCountCheck = 0;
 async function refreshIssuedClients() {
   if (dashboard.hidden || document.hidden || syncing || refreshingClients || !storageAvailable)
     return;
+  lastCountCheck = Date.now();
   refreshingClients = true;
   try {
     const data = await request('POST', { action: 'clientStatus' });
@@ -606,7 +626,10 @@ async function loadAdmin() {
       showLogin();
       return;
     }
+    panelInbounds = data.inbounds;
+    lastCountCheck = Date.now();
     renderPolicy(data);
+    showJob(data.job);
     showDashboard();
     await loadInboundPairs();
   } catch (error) {
@@ -620,7 +643,19 @@ loginForm.addEventListener('submit', async (event) => {
   loginButton.disabled = true;
   setMessage(loginStatus, 'Đang đăng nhập...');
   try {
-    await request('POST', { action: 'login', password: passwordInput.value });
+    const login = await request('POST', {
+      action: 'login',
+      password: passwordInput.value,
+      otp: otp.value.trim(),
+    });
+    otp.value = '';
+    if (login.otpRequired) {
+      otp.hidden = false;
+      otp.focus();
+      setMessage(loginStatus, 'Nhập mã đã gửi tới Telegram quản trị.');
+      return;
+    }
+    otp.hidden = true;
     passwordInput.value = '';
     setMessage(loginStatus, '');
     await loadAdmin();
@@ -636,18 +671,19 @@ loginForm.addEventListener('submit', async (event) => {
   }
 });
 
-logoutButton.addEventListener('click', async () => {
-  logoutButton.disabled = true;
-  try {
-    await request('POST', { action: 'logout' });
-    showLogin();
-    setMessage(loginStatus, 'Đã đăng xuất.', 'success');
-  } catch {
-    setMessage(policyStatus, 'Không thể đăng xuất. Vui lòng thử lại.', 'error');
-  } finally {
-    logoutButton.disabled = false;
-  }
-});
+for (const button of [logoutButton, logoutAll])
+  button.addEventListener('click', async () => {
+    logoutButton.disabled = true;
+    try {
+      await request('POST', { action: button === logoutAll ? 'logoutAll' : 'logout' });
+      showLogin();
+      setMessage(loginStatus, 'Đã đăng xuất.', 'success');
+    } catch {
+      setMessage(policyStatus, 'Không thể đăng xuất. Vui lòng thử lại.', 'error');
+    } finally {
+      logoutButton.disabled = false;
+    }
+  });
 
 firstUseInput.addEventListener('change', () => {
   legacyExpiryDays = false;
@@ -755,7 +791,9 @@ policyForm.addEventListener('submit', async (event) => {
     configStatus.textContent = 'Đã lưu cấu hình';
     updateSyncAvailability();
     setMessage(policyStatus, 'Đã lưu cấu hình.', 'success');
-    await syncClients({ automatic: true });
+    showJob(null);
+    policyForm.inert = false;
+    await syncClients();
   } catch (error) {
     if (error.status === 401) showLogin();
     else
@@ -770,68 +808,210 @@ policyForm.addEventListener('submit', async (event) => {
   }
 });
 
-async function syncClients({ automatic = false } = {}) {
+function showJob(value) {
+  job = value;
+  syncButton.textContent = job && !job.done ? 'Tiếp tục đồng bộ' : 'Đồng bộ client';
+  retrySync.hidden = !job?.done || !job.errors.length;
+  if (!job) {
+    setSyncProgress(0, 0, false);
+    return;
+  }
+  setSyncProgress(job.processed, job.total, true);
+  const status = job.done
+    ? 'Đã đồng bộ'
+    : job.paused
+      ? 'Đã tạm dừng'
+      : syncing
+        ? 'Đang đồng bộ'
+        : 'Có thể tiếp tục';
+  setMessage(
+    syncStatus,
+    `${status} · ${job.updated} client cập nhật${job.errors.length ? ' · ' + job.errors.length + ' lỗi (' + job.errors.slice(0, 8).join(', ') + ')' : ''}`,
+    job.errors.length ? 'error' : '',
+  );
+}
+async function syncClients({ retry = false } = {}) {
+  if (syncing || dirty) return;
   syncing = true;
+  pauseRequested = false;
+  pauseSync.hidden = false;
+  retrySync.disabled = saveButton.disabled = true;
   updateSyncAvailability();
-  saveButton.disabled = true;
-  setMessage(syncStatus, automatic ? 'Đang áp dụng cấu hình mới...' : 'Đang đồng bộ...');
-  setSyncProgress(0, 0, true);
-  let cursor;
-  let afterEmail;
-  let batches = 0;
-  let processedTotal = 0;
-  let totalClients = 0;
-  let updatedTotal = 0;
-  const failedEmails = new Set();
+  setMessage(syncStatus, 'Đang đối chiếu với panel...');
+  let next = retry
+    ? { action: 'retrySync', jobId: job.id }
+    : job && !job.done
+      ? { action: 'sync', jobId: job.id, cursor: job.processed, resume: true }
+      : { action: 'sync' };
   try {
     while (true) {
-      const result = await request('POST', {
-        action: 'sync',
-        ...(cursor ? { cursor } : {}),
-        ...(afterEmail ? { afterEmail } : {}),
-      });
-      batches += 1;
-      if (Array.isArray(result.errors)) result.errors.forEach((email) => failedEmails.add(email));
-      const errorCount = failedEmails.size;
-      const processed = Number.isFinite(result.processed) ? result.processed : 0;
-      const updated = Number.isFinite(result.updated) ? result.updated : 0;
-      processedTotal = processed;
-      totalClients = Number.isFinite(result.total) ? result.total : totalClients;
-      updatedTotal += updated;
-      setSyncProgress(processedTotal, totalClients, true);
-      const total = Number.isFinite(result.total) ? `/${result.total}` : '';
-      setMessage(
-        syncStatus,
-        `Đợt ${batches}: ${processed}${total} đã kiểm tra, ${updatedTotal} cập nhật${errorCount ? `, ${errorCount} lỗi` : ''}.`,
-      );
-      if (result.done === true) break;
-      if (!result.cursor || result.cursor === cursor)
-        throw new Error('Sync cursor did not advance');
-      cursor = result.cursor;
-      afterEmail = result.afterEmail;
+      const result = await request('POST', next);
+      if (
+        !result.done &&
+        !result.paused &&
+        (!result.id ||
+          !Number.isSafeInteger(result.processed) ||
+          result.processed <= (next.cursor ?? -1))
+      )
+        throw new Error('No sync progress');
+      showJob(result);
+      if (job.done || job.paused) break;
+      if (pauseRequested) {
+        showJob(await request('POST', { action: 'pauseSync', jobId: job.id }));
+        break;
+      }
+      if (document.hidden) {
+        setMessage(syncStatus, 'Đã lưu tiến độ. Nhấn Tiếp tục đồng bộ khi quay lại.');
+        break;
+      }
+      next = { action: 'sync', jobId: job.id, cursor: job.processed };
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    const failures = [...failedEmails];
-    const failedNames = failures.slice(0, 12).join(', ');
-    const more = failures.length > 12 ? ` và ${failures.length - 12} client khác` : '';
-    setMessage(
-      syncStatus,
-      `Đồng bộ xong sau ${batches} đợt${failures.length ? `; lỗi: ${failedNames}${more}.` : '.'}`,
-      failures.length ? 'error' : 'success',
-    );
   } catch (error) {
     if (error.status === 401) showLogin();
-    else setMessage(syncStatus, `Đồng bộ dừng ở đợt ${batches + 1}. Vui lòng thử lại.`, 'error');
+    else setMessage(syncStatus, 'Đã dừng. Tải lại trang để xem tiến độ và tiếp tục.', 'error');
   } finally {
     syncing = false;
+    pauseSync.hidden = true;
+    retrySync.disabled = false;
     updateSyncAvailability();
     saveButton.disabled = !panelAvailable || !storageAvailable;
-    await refreshIssuedClients();
+    if (job?.done && Number.isSafeInteger(job.issuedCount)) updateIssuedCount(job.issuedCount);
   }
 }
+pauseSync.onclick = () => {
+  pauseRequested = true;
+};
+retrySync.onclick = () => void syncClients({ retry: true });
+syncButton.onclick = () => void syncClients();
+skipSync.onchange = async () => {
+  const email = inspectedClient?.clients.at(-1)?.client.email;
+  if (!email) return;
+  skipSync.disabled = true;
+  try {
+    await request('POST', { action: 'exception', email, skip: skipSync.checked });
+    setMessage(clientManagerStatus, 'Đã lưu lựa chọn đồng bộ cho ' + email + '.', 'success');
+  } catch {
+    skipSync.checked = !skipSync.checked;
+    setMessage(clientManagerStatus, 'Không lưu được lựa chọn.', 'error');
+  } finally {
+    skipSync.disabled = false;
+  }
+};
 
-syncButton.addEventListener('click', () => {
-  void syncClients();
-});
+const operations = document.getElementById('operations');
+const opsMessage = document.getElementById('operations-message');
+const backupButton = document.getElementById('download-backup');
+const metadataForm = document.getElementById('metadata-form');
+let metadataInputs = [];
+operations.ontoggle = async () => {
+  if (!operations.open) return;
+  setMessage(opsMessage, 'Đang tải...');
+  try {
+    const { health, events, failures, mode, backupEnabled, metadata } = await request('POST', {
+      action: 'operations',
+    });
+    backupButton.hidden = !backupEnabled;
+    const report = health
+      ? 'Lần kiểm tra ' +
+        new Date(health.at).toLocaleString('vi-VN') +
+        ' · ' +
+        (health.issues.join(', ') || 'Không có cảnh báo')
+      : 'Chưa có kết quả kiểm tra định kỳ';
+    setMessage(opsMessage, `${mode} · ${failures} lượt cấp cần kiểm tra · ${report}`);
+    const labels = {
+      save: 'Lưu cấu hình',
+      sync: 'Đồng bộ',
+      login: 'Đăng nhập',
+      logout: 'Đăng xuất',
+      logoutAll: 'Đăng xuất tất cả',
+      backup: 'Tải sao lưu',
+      exception: 'Đổi ngoại lệ',
+      deleteClient: 'Xoá client',
+      registerWebhook: 'Đăng ký webhook',
+      createWsPair: 'Tạo WS',
+      deleteWsPair: 'Xoá WS',
+      setMetadata: 'Lưu thông tin node',
+      pauseSync: 'Tạm dừng',
+      retrySync: 'Thử lại',
+    };
+    document.getElementById('audit-list').replaceChildren(
+      ...events.map((event) => {
+        const li = document.createElement('li');
+        li.textContent =
+          new Date(event.at).toLocaleString('vi-VN') +
+          ' · ' +
+          (labels[event.action] || event.action) +
+          ' ' +
+          event.target;
+        return li;
+      }),
+    );
+    const list = document.getElementById('metadata-list');
+    list.replaceChildren();
+    metadataInputs = panelInbounds.map(({ id, remark }) => {
+      const row = document.createElement('div');
+      const saved = metadata.find((record) => record.id === id);
+      const checkbox = (label, checked) => {
+        const wrapper = document.createElement('label'),
+          input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = !!checked;
+        wrapper.append(input, ' ' + label);
+        row.append(wrapper);
+        return input;
+      };
+      const use = checkbox('#' + id + ' ' + remark, saved),
+        warp = checkbox('WARP', saved?.warp),
+        adblock = checkbox('AdBlock', saved?.adblock);
+      const note = document.createElement('input');
+      note.placeholder = 'Ghi chú công khai';
+      note.maxLength = 150;
+      note.value = saved?.note || '';
+      row.append(note);
+      list.append(row);
+      return { id, use, warp, adblock, note };
+    });
+    metadataForm.hidden = false;
+  } catch {
+    setMessage(opsMessage, 'Không tải được thông tin vận hành.', 'error');
+  }
+};
+metadataForm.onsubmit = async (event) => {
+  event.preventDefault();
+  const rows = metadataInputs
+    .filter((item) => item.use.checked)
+    .map(({ id, warp, adblock, note }) => ({
+      id,
+      warp: warp.checked,
+      adblock: adblock.checked,
+      note: note.value,
+    }));
+  metadataForm.inert = true;
+  try {
+    await request('POST', { action: 'setMetadata', rows });
+    setMessage(opsMessage, 'Đã lưu. Trang chủ cập nhật sau khi bộ nhớ đệm hết hạn.', 'success');
+  } catch {
+    setMessage(opsMessage, 'Chưa lưu được. Kiểm tra tên node trùng hoặc ghi chú có URL.', 'error');
+  } finally {
+    metadataForm.inert = false;
+  }
+};
+backupButton.onclick = async () => {
+  backupButton.disabled = true;
+  try {
+    const data = await request('POST', { action: 'backup' });
+    const link = document.createElement('a');
+    link.download = 'free-web-' + data.at + '.backup.json';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch {
+    setMessage(opsMessage, 'Không tạo được bản sao lưu.', 'error');
+  } finally {
+    backupButton.disabled = false;
+  }
+};
 
 webhookButton.addEventListener('click', async () => {
   webhookButton.disabled = true;
@@ -850,7 +1030,7 @@ webhookButton.addEventListener('click', async () => {
 loadAdmin();
 setInterval(() => {
   void refreshIssuedClients();
-}, 30000);
+}, 120000);
 document.addEventListener('visibilitychange', () => {
-  void refreshIssuedClients();
+  if (Date.now() - lastCountCheck > 60000) void refreshIssuedClients();
 });

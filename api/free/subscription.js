@@ -4,10 +4,7 @@ const { requestIp, retryHeaders } = require('../../lib/free-request');
 const { sendJson } = require('../../lib/free-http');
 const { sendSubscription } = require('../../lib/free-subscription');
 
-function claimToken(request) {
-  const value = request.headers?.['x-free-web-claim'];
-  return Array.isArray(value) ? value[0] : value;
-}
+const { claimToken } = require('../../lib/free-auth');
 
 module.exports = async (request, response) => {
   if (request.method !== 'GET') {

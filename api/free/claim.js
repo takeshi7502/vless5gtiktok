@@ -1,19 +1,9 @@
 const store = require('../../lib/free-store');
 const { sendJson } = require('../../lib/free-http');
-const { sameOrigin } = require('../../lib/free-auth');
+const { sameOrigin, newClaim, claimToken } = require('../../lib/free-auth');
 const { serviceStatus } = require('../../lib/free-service');
 const { requestIp, retryHeaders } = require('../../lib/free-request');
 const { allowRead } = require('../../lib/free-read-guard');
-
-const PER_IP_LIMIT = Object.freeze({ limit: 12, windowSeconds: 10 * 60 });
-const GLOBAL_LIMIT = Object.freeze({ limit: 120, windowSeconds: 10 * 60 });
-
-function claimToken(request) {
-  const header = request.headers?.['x-free-web-claim'];
-  if (typeof header === 'string') return header;
-  if (Array.isArray(header) && typeof header[0] === 'string') return header[0];
-  return '';
-}
 
 module.exports = async (request, response) => {
   if (request.method === 'GET') {
@@ -36,32 +26,24 @@ module.exports = async (request, response) => {
   if (!allowRead(request, response, 'claim-create', 30)) return;
 
   try {
-    const ipLimit = await store.fixedWindowRateLimit(
-      'web-claim-ip',
-      requestIp(request),
-      PER_IP_LIMIT,
-    );
-    if (!ipLimit.allowed)
-      return sendJson(response, 429, { error: 'Try again later' }, retryHeaders(ipLimit));
-
-    const status = await serviceStatus();
+    const status = await serviceStatus({ forClaim: true });
     if (!status.ready) return sendJson(response, 503, { error: 'Service is unavailable' });
-    if (!status.registrationOpen) return sendJson(response, 403, { code: 'REGISTRATION_PAUSED' });
-
-    const globalLimit = await store.fixedWindowRateLimit('web-claim-global', 'all', GLOBAL_LIMIT);
-    if (!globalLimit.allowed)
-      return sendJson(response, 503, { error: 'Service is busy' }, retryHeaders(globalLimit));
-
-    const token = await store.issueWebClaim();
+    if (status.registrationOpen === false)
+      return sendJson(response, 403, { code: 'REGISTRATION_PAUSED' });
+    const { token, cookie } = newClaim(request);
+    await store.issueWebClaim(token, requestIp(request));
     return sendJson(
       response,
       200,
       { token, botUsername: status.botUsername, expiresIn: 5 * 60 },
       {
+        'set-cookie': cookie,
         'referrer-policy': 'no-referrer',
       },
     );
   } catch (error) {
+    if (error.code === 'CLAIM_LIMIT')
+      return sendJson(response, error.status, { error: 'Try again later' }, retryHeaders(error));
     if (error.code === 'REGISTRATION_PAUSED') return sendJson(response, 403, { code: error.code });
     return sendJson(response, 503, { error: 'Service is unavailable' });
   }

@@ -389,8 +389,8 @@ const localizedText = {
     nodeSummary: (count, names) => `${count} node: ${names.join(', ')}`,
     nodeList: (count) => `${count} node hiện có`,
     statusChecking: 'Đang ping link đăng ký...',
-    statusOnline: 'Máy chủ đang trực tuyến',
-    statusOffline: 'Không kết nối được tới máy chủ',
+    statusOnline: 'Đã tải danh sách máy chủ',
+    statusOffline: 'Không tải được danh sách máy chủ',
   },
   en: {
     copySuccess: 'COPIED',
@@ -404,12 +404,15 @@ const localizedText = {
     nodeSummary: (count, names) => `${count} node${count === 1 ? '' : 's'}: ${names.join(', ')}`,
     nodeList: (count) => `${count} available node${count === 1 ? '' : 's'}`,
     statusChecking: 'Checking subscription link...',
-    statusOnline: 'Server is online',
-    statusOffline: 'Cannot reach the server',
+    statusOnline: 'Server list loaded',
+    statusOffline: 'Cannot load server list',
   },
 };
 
-let isCheckingServer = false;
+let claimRequest, nodesRequest, volatileClaim;
+let nextCheck = 0;
+let pollAttempt = 0;
+let lastStatus = 0;
 let currentLanguage = 'vi';
 let currentServerStatus = 'checking';
 let currentNodeState = 'locked';
@@ -417,6 +420,13 @@ let currentNodeNames = [];
 let defaultNodes = { state: 'loading', names: [] };
 let currentSubscriptionInfo = null;
 let currentNodeMetadata = new Map();
+let namedMetadata = new Map();
+function nodeKey(name) {
+  return name
+    .replace(/-#\d{3,9}(?:-\d+)?$/, '')
+    .trim()
+    .normalize('NFC');
+}
 let subscriptionUrl = '';
 let staticSubscriptionUrl = '';
 let isStaticSubscriptionMode = false;
@@ -854,7 +864,9 @@ function updateNodePresentation() {
 
   const nodeItems = names.map((name, index) => {
     const row = document.createElement('tr');
-    const metadata = currentNodeMetadata.get(index + 1) ?? null;
+    const metadata = namedMetadata.size
+      ? (namedMetadata.get(nodeKey(name)) ?? null)
+      : (currentNodeMetadata.get(index + 1) ?? null);
 
     const indexCell = document.createElement('td');
     indexCell.className = 'node-index';
@@ -993,7 +1005,7 @@ function validClaimToken(value) {
 
 function readStoredWebClaim() {
   try {
-    const value = JSON.parse(sessionStorage.getItem(webClaimStorageKey) || 'null');
+    const value = volatileClaim ?? JSON.parse(sessionStorage.getItem(webClaimStorageKey) || 'null');
     if (
       !validClaimToken(value?.token) ||
       !Number.isFinite(value?.expiresAt) ||
@@ -1004,18 +1016,31 @@ function readStoredWebClaim() {
     }
     return value;
   } catch {
-    sessionStorage.removeItem(webClaimStorageKey);
-    return null;
+    return volatileClaim?.expiresAt > Date.now() ? volatileClaim : null;
   }
 }
 
 function saveWebClaim(claim) {
-  sessionStorage.setItem(webClaimStorageKey, JSON.stringify(claim));
+  volatileClaim = claim;
+  try {
+    sessionStorage.setItem(webClaimStorageKey, JSON.stringify(claim));
+  } catch {
+    /* In-memory only. */
+  }
 }
 
 function clearWebClaim() {
   activeClaimToken = '';
-  sessionStorage.removeItem(webClaimStorageKey);
+  volatileClaim = null;
+  claimRequest?.abort();
+  nodesRequest?.abort();
+  pollAttempt = nextCheck = 0;
+  document.querySelectorAll('[data-client]').forEach((link) => link.removeAttribute('href'));
+  try {
+    sessionStorage.removeItem(webClaimStorageKey);
+  } catch {
+    /* Storage disabled. */
+  }
   window.clearTimeout(webClaimPollTimer);
   window.clearTimeout(webClaimExpiryTimer);
 }
@@ -1051,6 +1076,7 @@ function scheduleClaimExpiry(claim) {
   const delay = Math.max(0, claim.expiresAt - Date.now());
   webClaimExpiryTimer = window.setTimeout(() => {
     clearWebClaim();
+    resetSubscriptionPresentation();
     void prepareVerification();
   }, delay);
 }
@@ -1064,7 +1090,7 @@ function activateSubscription(claim, result) {
   currentNodeState = 'loading';
   updateNodePresentation();
   scheduleClaimExpiry(claim);
-  void pingSubscriptionUrl();
+  setStatus('checking');
   void loadSubscriptionNodes();
 }
 
@@ -1076,7 +1102,7 @@ function activateStaticSubscription() {
   hydrateClientLinks();
   currentNodeState = 'loading';
   updateNodePresentation();
-  void pingSubscriptionUrl();
+  setStatus('checking');
   void loadSubscriptionNodes();
 }
 
@@ -1092,7 +1118,8 @@ let checkingVerificationStatus = false;
 async function prepareVerification(message, { background = false } = {}) {
   if (isStaticSubscriptionMode) return;
   if (background && readStoredWebClaim()) return;
-  if (checkingVerificationStatus) return;
+  if (checkingVerificationStatus || (background && Date.now() - lastStatus < 60000)) return;
+  lastStatus = Date.now();
   checkingVerificationStatus = true;
   resetSubscriptionPresentation();
   if (!background)
@@ -1110,6 +1137,10 @@ async function prepareVerification(message, { background = false } = {}) {
       throw new Error('Bot unavailable');
     }
     botUsername = username;
+    if (data.mode === 'maintenance') {
+      setVerificationPresentation('paused', 'Hệ thống đang bảo trì. Vui lòng quay lại sau.');
+      return;
+    }
     if (data.registrationOpen === false) {
       showRegistrationPaused();
       return;
@@ -1162,6 +1193,7 @@ async function requestTelegramVerification() {
   try {
     const response = await fetch('/api/free/claim', {
       method: 'POST',
+      signal: AbortSignal.timeout(requestTimeoutMs),
       credentials: 'same-origin',
       cache: 'no-store',
     });
@@ -1193,6 +1225,7 @@ async function requestTelegramVerification() {
     );
     telegramWindow.opener = null;
     telegramWindow.location.replace(telegramDeepLink(claim));
+    scheduleClaimPoll();
   } catch (error) {
     telegramWindow.close();
     await prepareVerification(
@@ -1203,16 +1236,18 @@ async function requestTelegramVerification() {
   }
 }
 
-function scheduleClaimPoll(delayMs = 2000) {
+function scheduleClaimPoll(
+  delayMs = Math.min(12000, 2000 * 2 ** Math.min(pollAttempt++, 3)) + Math.random() * 400,
+) {
   window.clearTimeout(webClaimPollTimer);
-  if (!readStoredWebClaim()) return;
+  if (!readStoredWebClaim() || document.hidden) return;
   webClaimPollTimer = window.setTimeout(() => {
     void refreshWebClaim();
   }, delayMs);
 }
 
 async function refreshWebClaim() {
-  if (isStaticSubscriptionMode) return;
+  if (isStaticSubscriptionMode || document.hidden || claimRequest) return;
   const claim = readStoredWebClaim();
   if (!claim) {
     clearWebClaim();
@@ -1220,16 +1255,25 @@ async function refreshWebClaim() {
     return;
   }
 
+  if (subscriptionUrl && activeClaimToken === claim.token) return;
+  if (Date.now() < nextCheck) return scheduleClaimPoll(nextCheck - Date.now());
+  window.clearTimeout(webClaimPollTimer);
+  nextCheck = Date.now() + 1500;
   activeClaimToken = claim.token;
   scheduleClaimExpiry(claim);
+  claimRequest = new AbortController();
+  const timeout = window.setTimeout(() => claimRequest?.abort(), requestTimeoutMs);
   try {
     const response = await fetch('/api/free/claim', {
       cache: 'no-store',
+      signal: claimRequest.signal,
       headers: { 'x-free-web-claim': claim.token },
     });
+    if (readStoredWebClaim()?.token !== claim.token) return;
     if (response.status === 429) {
       const retrySeconds = Number(response.headers.get('retry-after')) || 60;
-      scheduleClaimPoll(Math.min(60, Math.max(1, retrySeconds)) * 1000);
+      nextCheck = Date.now() + Math.min(300, Math.max(1, retrySeconds)) * 1000;
+      scheduleClaimPoll(nextCheck - Date.now());
       return;
     }
     const result = await response.json().catch(() => ({}));
@@ -1282,12 +1326,15 @@ async function refreshWebClaim() {
       'Đang chờ xác minh. Quay lại sau khi bot báo xác minh thành công.',
     );
     scheduleClaimPoll();
+  } finally {
+    window.clearTimeout(timeout);
+    claimRequest = null;
   }
 }
 
 function refreshWebClaimOnReturn() {
   if (!isStaticSubscriptionMode && document.visibilityState === 'visible') {
-    if (readStoredWebClaim()) void refreshWebClaim();
+    if (readStoredWebClaim() || activeClaimToken) void refreshWebClaim();
     else void prepareVerification(undefined, { background: true });
   }
 }
@@ -1339,26 +1386,30 @@ async function loadDefaultNodes() {
       signal: AbortSignal.timeout(requestTimeoutMs),
     });
     if (!response.ok) throw new Error('Default nodes unavailable');
-    const { nodes } = await response.json();
+    const { nodes, metadata = [] } = await response.json();
+    namedMetadata = new Map(metadata.map((row) => [nodeKey(row.name), row]));
     if (!Array.isArray(nodes)) throw new Error('Invalid default nodes');
     const names = nodes.filter((name) => typeof name === 'string' && name.trim());
     defaultNodes = { state: names.length ? 'ready' : 'locked', names };
   } catch {
     defaultNodes = { state: 'error', names: [] };
   }
-  if (!subscriptionUrl) updateNodePresentation();
+  updateNodePresentation();
 }
 
 async function loadSubscriptionNodes() {
   const url = subscriptionUrl;
   const token = activeClaimToken;
-  if (!url || (!isStaticSubscriptionMode && !validClaimToken(token))) return;
+  if (nodesRequest || !url || (!isStaticSubscriptionMode && !validClaimToken(token))) return;
 
+  nodesRequest = new AbortController();
+  const timeout = window.setTimeout(() => nodesRequest?.abort(), requestTimeoutMs);
   try {
     const response = await fetch(
       isStaticSubscriptionMode ? '/api/subscription-source' : '/api/free/subscription',
       {
         cache: 'no-store',
+        signal: nodesRequest.signal,
         credentials: isStaticSubscriptionMode ? 'omit' : 'same-origin',
         headers: isStaticSubscriptionMode ? undefined : { 'x-free-web-claim': token },
       },
@@ -1375,10 +1426,17 @@ async function loadSubscriptionNodes() {
     if (!links.length) throw new Error('Subscription has no supported nodes');
 
     if (subscriptionUrl === url && activeClaimToken === token) {
+      setStatus('online');
       renderNodes(links.map(getNodeName), subscriptionInfo);
     }
   } catch (error) {
-    if (subscriptionUrl === url && activeClaimToken === token) renderNodeLoadError();
+    if (subscriptionUrl === url && activeClaimToken === token) {
+      setStatus('offline');
+      renderNodeLoadError();
+    }
+  } finally {
+    window.clearTimeout(timeout);
+    nodesRequest = null;
   }
 }
 
@@ -1434,32 +1492,6 @@ function setStatus(state) {
   statusText.textContent = translate(`status${state.charAt(0).toUpperCase()}${state.slice(1)}`);
 }
 
-async function pingSubscriptionUrl() {
-  if (!subscriptionUrl || isCheckingServer) return;
-
-  isCheckingServer = true;
-  setStatus('checking');
-
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), requestTimeoutMs);
-
-  try {
-    // no-cors is intentional: this checks network reachability, not the response payload.
-    await fetch(subscriptionUrl, {
-      cache: 'no-store',
-      credentials: 'omit',
-      mode: 'no-cors',
-      signal: controller.signal,
-    });
-    setStatus('online');
-  } catch (error) {
-    setStatus('offline');
-  } finally {
-    window.clearTimeout(timeout);
-    isCheckingServer = false;
-  }
-}
-
 copyButton?.addEventListener('click', copySubscription);
 verifyTelegramButton?.addEventListener('click', () => {
   void requestTelegramVerification();
@@ -1496,8 +1528,9 @@ loadNodeMetadata().then(() => {
   void loadDefaultNodes();
   return refreshWebClaim();
 });
-window.setInterval(pingSubscriptionUrl, 60000);
-window.setInterval(loadSubscriptionNodes, 300000);
+window.setInterval(() => {
+  if (isStaticSubscriptionMode && !document.hidden) void loadSubscriptionNodes();
+}, 300000);
 window.setInterval(() => {
   if (
     !isStaticSubscriptionMode &&
@@ -1506,4 +1539,4 @@ window.setInterval(() => {
   ) {
     void prepareVerification(undefined, { background: true });
   }
-}, 30000);
+}, 90000);
